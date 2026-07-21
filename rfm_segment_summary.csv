@@ -1,0 +1,7 @@
+customer_segment,jumlah_pelanggan,rata_rata_recency,rata_rata_frequency,rata_rata_monetary,total_monetary,persentase_pelanggan
+Hibernating,23630,362.94,1.0,63.83,1508221.23,25.38
+At Risk,22922,361.98,1.06,266.25,6102928.85,24.62
+Recent Customers,22588,112.02,1.0,63.01,1423263.17,24.26
+Potential Loyalists,22428,111.94,1.0,261.16,5857395.93,24.09
+Loyal Customers,846,157.11,2.12,277.54,234798.27,0.91
+Champions,690,58.53,2.17,361.26,249267.99,0.74
