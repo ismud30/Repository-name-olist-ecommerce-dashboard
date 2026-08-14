@@ -16,7 +16,7 @@ sns.set_theme(style="whitegrid")
 # PAGE CONFIGURATION
 # =========================================================
 st.set_page_config(
-    page_title="Brazilian E-Commerce Dashboard",
+    page_title="Brazilian E-Commerce Analytics Dashboard",
     page_icon="🛒",
     layout="wide"
 )
@@ -30,7 +30,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 @st.cache_data
 def load_data():
-    """Memuat seluruh dataset yang digunakan oleh dashboard."""
+    """Memuat seluruh dataset yang digunakan dashboard."""
 
     delivery_df = pd.read_csv(
         BASE_DIR / "delivery_review_data.csv",
@@ -67,7 +67,7 @@ def format_integer(value):
 
 
 def format_brl(value):
-    """Memformat nilai mata uang Brasil."""
+    """Memformat nilai dalam Brazilian Real."""
     if value >= 1_000_000:
         return f"R$ {value / 1_000_000:.2f}M"
 
@@ -81,6 +81,7 @@ def readable_category_name(series):
     """Mengubah nama kategori menjadi lebih mudah dibaca."""
     return (
         series
+        .fillna("Unknown")
         .str.replace("_", " ", regex=False)
         .str.title()
     )
@@ -122,14 +123,16 @@ st.title("🛒 Brazilian E-Commerce Analytics Dashboard")
 
 st.markdown(
     """
-    Dashboard ini menyajikan hasil analisis **ketepatan pengiriman**,
-    **kinerja kategori produk**, dan **segmentasi pelanggan RFM**
-    pada Brazilian E-Commerce Public Dataset by Olist.
-    """
+Dashboard interaktif ini menyajikan hasil analisis
+**ketepatan pengiriman dan skor ulasan**,
+**kinerja kategori produk**, serta
+**segmentasi pelanggan menggunakan RFM**
+pada Brazilian E-Commerce Public Dataset by Olist.
+"""
 )
 
 st.caption(
-    "Periode transaksi utama: Januari 2017–29 Agustus 2018. "
+    "Periode analisis utama: 5 Januari 2017–29 Agustus 2018. "
     "Data 2018Q3 merupakan kuartal parsial."
 )
 
@@ -138,26 +141,36 @@ st.caption(
 # SIDEBAR
 # =========================================================
 with st.sidebar:
+
     st.header("Tentang Dashboard")
 
     st.markdown(
         """
-        Dashboard digunakan untuk menjawab:
+**Pertanyaan Bisnis 1**
 
-        1. Hubungan ketepatan pengiriman dengan skor ulasan.
-        2. Kategori produk dengan performa penjualan terbaik.
-        3. Prioritas pelanggan berdasarkan analisis RFM.
-        """
+Bagaimana perbedaan skor ulasan antara pesanan yang tiba
+tepat waktu dan terlambat?
+
+**Pertanyaan Bisnis 2**
+
+Kategori produk mana yang memiliki nilai penjualan dan
+jumlah pesanan tertinggi pada setiap kuartal?
+
+**Analisis Lanjutan**
+
+Segmentasi pelanggan menggunakan metode **RFM**
+untuk menentukan prioritas retensi dan loyalitas.
+"""
     )
 
     st.divider()
 
     st.markdown(
         """
-        **Sumber data**
+**Sumber Data**
 
-        Brazilian E-Commerce Public Dataset by Olist.
-        """
+Brazilian E-Commerce Public Dataset by Olist
+"""
     )
 
 
@@ -166,22 +179,33 @@ with st.sidebar:
 # =========================================================
 tab_delivery, tab_category, tab_rfm = st.tabs(
     [
-        "🚚 Pengiriman & Ulasan",
-        "📦 Kategori Produk",
-        "👥 Segmentasi RFM"
+        "🚚 Pertanyaan 1 — Pengiriman & Ulasan",
+        "📦 Pertanyaan 2 — Kategori Produk",
+        "👥 Analisis Lanjutan — RFM"
     ]
 )
 
 
 # =========================================================
-# TAB 1 — DELIVERY AND REVIEW
+# TAB 1 — DELIVERY & REVIEW
 # =========================================================
 with tab_delivery:
 
-    st.subheader("Ketepatan Pengiriman dan Skor Ulasan")
+    st.subheader(
+        "Ketepatan Pengiriman dan Skor Ulasan Pelanggan"
+    )
+
+    st.markdown(
+        """
+Analisis ini membandingkan pengalaman pelanggan pada
+pesanan yang tiba **tepat waktu** dan **terlambat**.
+"""
+    )
 
     available_years = sorted(
-        delivery_df["order_purchase_timestamp"]
+        delivery_df[
+            "order_purchase_timestamp"
+        ]
         .dt.year
         .dropna()
         .unique()
@@ -196,24 +220,40 @@ with tab_delivery:
     )
 
     if selected_years:
-        delivery_filtered_df = delivery_df[
+        delivery_filtered_df = (
             delivery_df[
-                "order_purchase_timestamp"
-            ].dt.year.isin(selected_years)
-        ].copy()
+                delivery_df[
+                    "order_purchase_timestamp"
+                ]
+                .dt.year
+                .isin(selected_years)
+            ]
+            .copy()
+        )
     else:
         delivery_filtered_df = delivery_df.copy()
 
-    total_orders = delivery_filtered_df["order_id"].nunique()
+
+    # =====================================================
+    # METRICS
+    # =====================================================
+    total_orders = (
+        delivery_filtered_df[
+            "order_id"
+        ].nunique()
+    )
 
     average_review = (
-        delivery_filtered_df["review_score"].mean()
+        delivery_filtered_df[
+            "review_score"
+        ].mean()
     )
 
     late_orders = (
         delivery_filtered_df[
             "delivery_status"
-        ].eq("Terlambat")
+        ]
+        .eq("Terlambat")
         .sum()
     )
 
@@ -233,7 +273,9 @@ with tab_delivery:
         .mean()
     )
 
-    metric_1, metric_2, metric_3, metric_4 = st.columns(4)
+    metric_1, metric_2, metric_3, metric_4 = (
+        st.columns(4)
+    )
 
     metric_1.metric(
         "Jumlah Pesanan",
@@ -259,6 +301,10 @@ with tab_delivery:
         )
     )
 
+
+    # =====================================================
+    # SUMMARY
+    # =====================================================
     delivery_summary_df = (
         delivery_filtered_df
         .groupby(
@@ -266,35 +312,57 @@ with tab_delivery:
             as_index=False
         )
         .agg(
-            jumlah_pesanan=("order_id", "nunique"),
-            rata_rata_skor=("review_score", "mean")
+            jumlah_pesanan=(
+                "order_id",
+                "nunique"
+            ),
+            rata_rata_skor=(
+                "review_score",
+                "mean"
+            )
         )
     )
 
     status_order = [
         status
-        for status in ["Tepat Waktu", "Terlambat"]
-        if status in delivery_summary_df[
+        for status in [
+            "Tepat Waktu",
+            "Terlambat"
+        ]
+        if status
+        in delivery_summary_df[
             "delivery_status"
         ].values
     ]
 
-    delivery_summary_df["delivery_status"] = pd.Categorical(
-        delivery_summary_df["delivery_status"],
+    delivery_summary_df[
+        "delivery_status"
+    ] = pd.Categorical(
+        delivery_summary_df[
+            "delivery_status"
+        ],
         categories=status_order,
         ordered=True
     )
 
     delivery_summary_df = (
         delivery_summary_df
-        .sort_values("delivery_status")
+        .sort_values(
+            "delivery_status"
+        )
     )
 
+
+    # =====================================================
+    # CHARTS
+    # =====================================================
     chart_1, chart_2 = st.columns(2)
 
     with chart_1:
 
-        fig, ax = plt.subplots(figsize=(7, 5))
+        fig, ax = plt.subplots(
+            figsize=(7, 5)
+        )
 
         sns.barplot(
             data=delivery_summary_df,
@@ -306,10 +374,11 @@ with tab_delivery:
             ax=ax
         )
 
-        for index, row in delivery_summary_df.reset_index(
-            drop=True
-        ).iterrows():
-
+        for index, row in (
+            delivery_summary_df
+            .reset_index(drop=True)
+            .iterrows()
+        ):
             ax.text(
                 index,
                 row["rata_rata_skor"] + 0.08,
@@ -339,6 +408,7 @@ with tab_delivery:
             use_container_width=True
         )
 
+
     with chart_2:
 
         review_distribution_df = (
@@ -367,7 +437,9 @@ with tab_delivery:
 
         grouped_review_df[
             "Netral (3)"
-        ] = review_distribution_df.get(3, 0)
+        ] = (
+            review_distribution_df.get(3, 0)
+        )
 
         grouped_review_df[
             "Positif (4–5)"
@@ -376,11 +448,14 @@ with tab_delivery:
             + review_distribution_df.get(5, 0)
         )
 
-        grouped_review_df = grouped_review_df.reindex(
-            status_order
+        grouped_review_df = (
+            grouped_review_df
+            .reindex(status_order)
         )
 
-        fig, ax = plt.subplots(figsize=(7, 5))
+        fig, ax = plt.subplots(
+            figsize=(7, 5)
+        )
 
         grouped_review_df.plot(
             kind="bar",
@@ -399,7 +474,8 @@ with tab_delivery:
                 f"{value:.1f}%"
                 if value >= 5
                 else ""
-                for value in container.datavalues
+                for value
+                in container.datavalues
             ]
 
             ax.bar_label(
@@ -443,10 +519,11 @@ with tab_delivery:
             use_container_width=True
         )
 
+
     st.info(
-        "Pesanan terlambat merupakan kelompok prioritas perbaikan "
-        "karena memiliki skor ulasan dan proporsi ulasan positif "
-        "yang jauh lebih rendah."
+        "Pesanan terlambat merupakan kelompok prioritas "
+        "perbaikan karena memiliki rata-rata skor ulasan "
+        "dan proporsi ulasan positif yang jauh lebih rendah."
     )
 
 
@@ -455,18 +532,31 @@ with tab_delivery:
 # =========================================================
 with tab_category:
 
-    st.subheader("Kinerja Kategori Produk")
+    st.subheader(
+        "Kinerja Kategori Produk"
+    )
+
+    st.markdown(
+        """
+Analisis ini membandingkan kategori berdasarkan
+**nilai penjualan** dan **jumlah pesanan**
+pada setiap kuartal.
+"""
+    )
 
     available_quarters = sorted(
-        category_df["quarter"]
+        category_df[
+            "quarter"
+        ]
         .dropna()
         .unique()
         .tolist()
     )
 
-    quarter_options = [
-        "Semua Kuartal"
-    ] + available_quarters
+    quarter_options = (
+        ["Semua Kuartal"]
+        + available_quarters
+    )
 
     selected_quarter = st.selectbox(
         "Pilih periode kuartal",
@@ -481,6 +571,7 @@ with tab_category:
         value=10,
         step=1
     )
+
 
     if selected_quarter == "Semua Kuartal":
 
@@ -510,28 +601,34 @@ with tab_category:
 
     else:
 
-        category_filtered_df = category_df[
+        category_filtered_df = (
             category_df[
-                "quarter"
-            ].eq(selected_quarter)
-        ].copy()
+                category_df[
+                    "quarter"
+                ].eq(selected_quarter)
+            ]
+            .copy()
+        )
 
         period_label = selected_quarter
 
-    category_filtered_df["category_label"] = (
-        readable_category_name(
-            category_filtered_df[
-                "product_category_name_english"
-            ]
-        )
+
+    category_filtered_df[
+        "category_label"
+    ] = readable_category_name(
+        category_filtered_df[
+            "product_category_name_english"
+        ]
     )
 
+
+    # =====================================================
+    # METRICS
+    # =====================================================
     total_sales = (
-        category_filtered_df["nilai_penjualan"].sum()
-    )
-
-    total_category_orders = (
-        category_filtered_df["jumlah_pesanan"].sum()
+        category_filtered_df[
+            "nilai_penjualan"
+        ].sum()
     )
 
     top_sales_category = (
@@ -563,21 +660,40 @@ with tab_category:
 
     category_metric_2.metric(
         "Kategori Penjualan Tertinggi",
-        top_sales_category["category_label"],
-        format_brl(
-            top_sales_category["nilai_penjualan"]
+        top_sales_category[
+            "category_label"
+        ]
+    )
+
+    category_metric_2.caption(
+        "Nilai penjualan: "
+        + format_brl(
+            top_sales_category[
+                "nilai_penjualan"
+            ]
         )
     )
 
     category_metric_3.metric(
         "Kategori Pesanan Tertinggi",
-        top_order_category["category_label"],
-        (
-            f'{int(top_order_category["jumlah_pesanan"]):,} '
-            "pesanan"
+        top_order_category[
+            "category_label"
+        ]
+    )
+
+    category_metric_3.caption(
+        "Jumlah pesanan: "
+        + format_integer(
+            top_order_category[
+                "jumlah_pesanan"
+            ]
         )
     )
 
+
+    # =====================================================
+    # CHART DATA
+    # =====================================================
     top_sales_df = (
         category_filtered_df
         .nlargest(
@@ -602,7 +718,13 @@ with tab_category:
         )
     )
 
-    category_chart_1, category_chart_2 = st.columns(2)
+
+    # =====================================================
+    # CHARTS
+    # =====================================================
+    category_chart_1, category_chart_2 = (
+        st.columns(2)
+    )
 
     with category_chart_1:
 
@@ -646,6 +768,7 @@ with tab_category:
             use_container_width=True
         )
 
+
     with category_chart_2:
 
         fig, ax = plt.subplots(
@@ -686,15 +809,18 @@ with tab_category:
             use_container_width=True
         )
 
+
     st.caption(
-        "Nilai penjualan dihitung dari total harga produk dan "
-        "tidak memasukkan biaya pengiriman."
+        "Nilai penjualan dihitung dari total harga produk "
+        "dan tidak memasukkan biaya pengiriman."
     )
 
     if selected_quarter == "2018Q3":
+
         st.warning(
-            "Data 2018Q3 hanya tersedia hingga 29 Agustus 2018, "
-            "sehingga kuartal tersebut belum lengkap."
+            "Data 2018Q3 hanya tersedia hingga "
+            "29 Agustus 2018 sehingga kuartal tersebut "
+            "belum lengkap."
         )
 
 
@@ -703,10 +829,24 @@ with tab_category:
 # =========================================================
 with tab_rfm:
 
-    st.subheader("Segmentasi Pelanggan Menggunakan RFM")
+    st.subheader(
+        "Segmentasi Pelanggan Menggunakan RFM"
+    )
+
+    st.markdown(
+        """
+Analisis lanjutan RFM mengelompokkan pelanggan berdasarkan:
+
+- **Recency:** waktu sejak transaksi terakhir.
+- **Frequency:** jumlah pesanan pelanggan.
+- **Monetary:** total nilai transaksi pelanggan.
+"""
+    )
 
     available_segments = (
-        rfm_summary_df["customer_segment"]
+        rfm_summary_df[
+            "customer_segment"
+        ]
         .tolist()
     )
 
@@ -717,13 +857,17 @@ with tab_rfm:
         key="rfm_segment_filter"
     )
 
+
     if selected_segments:
 
-        rfm_filtered_df = rfm_df[
+        rfm_filtered_df = (
             rfm_df[
-                "customer_segment"
-            ].isin(selected_segments)
-        ].copy()
+                rfm_df[
+                    "customer_segment"
+                ].isin(selected_segments)
+            ]
+            .copy()
+        )
 
         rfm_summary_filtered_df = (
             rfm_summary_df[
@@ -736,11 +880,18 @@ with tab_rfm:
 
     else:
 
-        rfm_filtered_df = rfm_df.copy()
+        rfm_filtered_df = (
+            rfm_df.copy()
+        )
+
         rfm_summary_filtered_df = (
             rfm_summary_df.copy()
         )
 
+
+    # =====================================================
+    # METRICS
+    # =====================================================
     total_customers = (
         rfm_filtered_df[
             "customer_unique_id"
@@ -748,15 +899,21 @@ with tab_rfm:
     )
 
     total_monetary = (
-        rfm_filtered_df["monetary"].sum()
+        rfm_filtered_df[
+            "monetary"
+        ].sum()
     )
 
     average_recency = (
-        rfm_filtered_df["recency"].mean()
+        rfm_filtered_df[
+            "recency"
+        ].mean()
     )
 
     average_frequency = (
-        rfm_filtered_df["frequency"].mean()
+        rfm_filtered_df[
+            "frequency"
+        ].mean()
     )
 
     rfm_metric_1, rfm_metric_2, rfm_metric_3, rfm_metric_4 = (
@@ -783,7 +940,13 @@ with tab_rfm:
         f"{average_frequency:.2f}"
     )
 
-    rfm_chart_1, rfm_chart_2 = st.columns(2)
+
+    # =====================================================
+    # BAR CHARTS
+    # =====================================================
+    rfm_chart_1, rfm_chart_2 = (
+        st.columns(2)
+    )
 
     with rfm_chart_1:
 
@@ -856,6 +1019,7 @@ with tab_rfm:
             use_container_width=True
         )
 
+
     with rfm_chart_2:
 
         segment_monetary_df = (
@@ -927,7 +1091,13 @@ with tab_rfm:
             use_container_width=True
         )
 
-    st.markdown("#### Peta Prioritas Segmen")
+
+    # =====================================================
+    # PRIORITY MAP
+    # =====================================================
+    st.markdown(
+        "#### Peta Prioritas Segmen"
+    )
 
     fig, ax = plt.subplots(
         figsize=(10, 6)
@@ -939,20 +1109,31 @@ with tab_rfm:
         ].max()
     )
 
-    for _, row in rfm_summary_filtered_df.iterrows():
+    for _, row in (
+        rfm_summary_filtered_df
+        .iterrows()
+    ):
 
-        segment = row["customer_segment"]
+        segment = row[
+            "customer_segment"
+        ]
 
         bubble_size = (
-            row["jumlah_pelanggan"]
+            row[
+                "jumlah_pelanggan"
+            ]
             / maximum_customers
             * 1600
             + 150
         )
 
         ax.scatter(
-            row["rata_rata_recency"],
-            row["rata_rata_monetary"],
+            row[
+                "rata_rata_recency"
+            ],
+            row[
+                "rata_rata_monetary"
+            ],
             s=bubble_size,
             color=segment_colors.get(
                 segment,
@@ -966,8 +1147,12 @@ with tab_rfm:
         ax.annotate(
             segment,
             (
-                row["rata_rata_recency"],
-                row["rata_rata_monetary"]
+                row[
+                    "rata_rata_recency"
+                ],
+                row[
+                    "rata_rata_monetary"
+                ]
             ),
             xytext=(8, 8),
             textcoords="offset points",
@@ -1006,11 +1191,21 @@ with tab_rfm:
         use_container_width=True
     )
 
+
     st.info(
-        "At Risk merupakan prioritas reaktivasi, sedangkan "
-        "Potential Loyalists merupakan prioritas untuk program "
-        "pembelian kedua dan pengembangan loyalitas."
+        "At Risk merupakan prioritas utama untuk reaktivasi, "
+        "sedangkan Potential Loyalists merupakan prioritas "
+        "untuk mendorong pembelian berikutnya dan "
+        "pengembangan loyalitas."
     )
 
 
+# =========================================================
+# FOOTER
+# =========================================================
+st.divider()
 
+st.caption(
+    "Brazilian E-Commerce Public Dataset by Olist | "
+    "Proyek Analisis Data"
+)
